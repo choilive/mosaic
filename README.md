@@ -1,44 +1,84 @@
-# Mosaic
+![Mosaic — four illustrated videos playing at different points in their timelines](mosaic.svg)
 
-Play a whole folder of videos in a customizable grid. Every tile draws from one shared queue. In a 2 × 2 grid, the first four videos start together. Whichever finishes first gets video five while the other three keep playing.
+<p align="center">
+  <a href="https://github.com/choilive/mosaic/releases/latest/download/Mosaic-Mac.zip"><strong>Download for Mac</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/choilive/mosaic/releases/latest/download/Mosaic.html"><strong>Download single-file HTML</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/choilive/mosaic/releases">Release notes</a>
+</p>
 
-[Download the latest release](https://github.com/choilive/mosaic/releases/latest) · [Standalone HTML](Mosaic.html)
+Mosaic plays a folder of videos side by side. Pick a layout, from a pair of clips to a 4 × 2 video wall or a custom grid. Each tile plays at its own pace and takes the next video when it finishes.
 
-## Start watching
+**Try it with eight clips and a 2 × 2 grid.** Clips 1–4 start together. If clip 3 ends first, clip 5 takes its place. The other three keep playing. You can expand any tile, scrub through it, then return to the grid without losing your place.
 
-| Edition | How to run | Chromecast |
+## Choose your player
+
+| | Mac app | Single HTML file |
 | --- | --- | --- |
-| Mac | Unzip `Mosaic-Mac.zip` and move `Mosaic.app` to Applications. Requires Apple silicon and macOS 26 or later. | Use **Cast** in Mosaic to send the grid to your TV. |
-| Browser | Download `Mosaic.html` and open it in Chrome. The player runs from a single file. | Use Chrome’s **Cast tab** option. |
+| Start | Unzip and move **Mosaic.app** to Applications | Open **Mosaic.html** in Chrome |
+| Requires | Apple silicon and macOS 26+ | A desktop browser with folder selection |
+| Cast | Send the video grid directly to a Chromecast | Mirror the tab with Chrome’s Cast menu |
+| Playback | AVFoundation with a Metal compositor | Browser video elements |
 
-The Mac build is ad hoc signed. Apple hasn't notarized it, so macOS may block a downloaded copy. You can also build it locally.
+The Mac build is signed locally and hasn't been notarized by Apple. If macOS blocks it, you can [build from source](#build-from-source).
 
-Open a folder, pick a grid size and choose a playback order. Try **4 × 2** for eight streams. Mosaic loads videos on demand. It tracks queue entries without scanning the contents of every file, so separate copies of the same video can still appear together.
+## Drive the wall
 
-## Controls
+Choose **Open folder**, then set the grid size in the top bar. Use **Fit** to see the entire frame or **Fill** to crop away empty space.
 
-- Hover over a tile to reveal its timeline. Press **←** or **→** to move five seconds in that tile.
-- Use the tile’s expand button to watch it alone. The other videos continue playing. On Mac, the TV follows the expanded view.
-- **Skip all** advances the entire grid. **Shuffle** randomizes playback. Sort by filename or modification date for a predictable order.
-- Audio starts muted. Enable one tile or use the global audio controls.
-- Press **?** for the full shortcut list.
+**Follow one video.** Click a tile to hear it. Hover to reveal its timeline, pause, skip and expand controls. Click the grid icon to return. Choose **Play all audio** to mix every tile or **Mute all** for silence.
 
-## Casting from a Mac
+**Change what plays next.** The queue is shared across the wall. Two controls that sound similar can have very different effects.
 
-Use the same trusted IPv4 network for the Mac and receiver. Allow Local Network access, choose **Cast**, and start at **1080p / 30 fps / 10 Mbps**. Keep Mosaic open. The TV buffers several seconds of video, so controls take effect on the Mac first.
+| I want to… | Use |
+| --- | --- |
+| Keep watching and mix up the remaining clips | **Queue → Shuffle up next** |
+| Replace every tile with a random selection | **Shuffle all** |
+| Move every tile forward in order | **Skip all** |
+| Play the newest files next | **Sort → Modified · newest** |
+| Start the whole folder in the selected order | **Restart all** |
+| Send each finished clip to the back of the queue | **Loop** |
 
-- **TV missing?** Check Bonjour, guest network isolation and Local Network permission.
-- **Playback stalls?** Try 720p and check the Mac firewall. 4K is experimental and requires a receiver that supports 4K H.264.
-- **Small tiles look soft?** A 1080p stream gives each tile 480 pixels of width in a 4 × 2 grid. Switch to 2 × 2 for 960 pixels per tile.
-- **Files skipped?** Try MP4 or MOV with H.264 or HEVC. AVFoundation and Chrome support different formats, especially WebM and MKV.
+With Loop off, tiles go blank as the queue runs out. Mosaic tracks files by folder and name. It skips content hashing so large folders open faster. Separate copies of the same footage can appear together.
 
-### Privacy
+### Keyboard shortcuts
 
-The Mac streams the rendered wall over local HTTP. The server restricts access to the receiver IP and a random session path. It keeps a short buffer in memory and does not serve your folder or original files. The stream is unencrypted and Mosaic accepts local Cast certificates without verifying receiver identity. Choose a receiver you recognize on a trusted network.
+| Key | Action |
+| --- | --- |
+| ← / → | Seek five seconds in the tile under the pointer |
+| Space | Pause or resume the grid when it has focus |
+| M | Mute or restore the previous audio selection |
+| F | Toggle fullscreen or return from a single tile |
+| Esc | Leave fullscreen or close a dialog |
+| ? | Show the in-app guide |
 
-## Build and test
+## Cast to a TV
 
-Use an Apple silicon Mac with Swift, the macOS 26 SDK or newer, and Python 3. Run these commands from the repository root.
+On Mac, choose **Cast**, select the receiver and start with **1080p at 30 fps**. The TV receives one video containing the entire grid. Expanding a tile expands it on the TV too. Allow a few seconds for the TV buffer to catch up.
+
+In Chrome, choose **Cast → Sources → Cast tab**. Press **F** to hide the player controls. Keep the app or tab open while casting.
+
+<details>
+<summary><strong>Picture quality, playback and network troubleshooting</strong></summary>
+
+- **Soft picture** — A 1920-pixel-wide stream gives each tile 480 pixels across in a 4 × 2 grid. Switch to 2 × 2 for 960 pixels or expand a single tile.
+- **TV missing** — Allow Local Network access and check that both devices are on the same network. Guest Wi-Fi may isolate devices.
+- **Buffering** — Try 720p. The 4K mode is experimental and needs a receiver with 4K H.264 decoding.
+- **Skipped videos** — Codec support varies by player. Try H.264 in MP4 if a WebM or MKV file won't play.
+
+</details>
+
+<details>
+<summary><strong>What leaves my Mac?</strong></summary>
+
+The native app sends a live HLS stream of the composed grid and selected audio. It keeps a short rolling buffer in memory. The receiver cannot browse your folder or download the source files through Mosaic.
+
+Use a trusted network. The stream travels over unencrypted HTTP with a random session path and a receiver IP restriction. The Cast connection accepts local certificates without verifying receiver identity.
+
+</details>
+
+## Build from source
+
+On an Apple silicon Mac with Swift, the macOS 26 SDK or newer, and Python 3 installed, run the following from the repository root.
 
 ```sh
 bash build.sh
@@ -46,10 +86,8 @@ bash checks.sh
 open Mosaic.app
 ```
 
-The build generates and signs the app locally. The checks cover Cast framing, HLS delivery and audio behavior. Optional `ffprobe` inspects AAC output when an encoder is available. A physical Chromecast is needed to verify network playback.
+The HTML edition needs no build step. Edit [Mosaic.html](Mosaic.html) for shared interface and queue changes. [prepare.py](prepare.py) adapts it for WebKit at build time using [controls.js](controls.js).
 
-## How it works
+The Swift player decodes each video with AVFoundation. [Renderer.swift](Renderer.swift) composites the grid once on the GPU. The display and [VideoToolbox encoder](Encoder.swift) share that output. [Transport.swift](Transport.swift) packages H.264 and AAC for the receiver.
 
-`Mosaic.html` is both the browser player and the source for the Mac interface. During the build, `prepare.py` adapts it with `controls.js` for WebKit. Edit the shared HTML directly and rebuild to update both editions.
-
-Swift manages AVFoundation playback and mixes audio. A Metal-backed Core Image compositor renders the grid once. The local display and VideoToolbox encoder share those frames. Mosaic combines H.264 and AAC into a live HLS stream for the receiver. Only commands and playback state cross the JavaScript bridge.
+[Tests.swift](Tests.swift) covers Cast framing, playlist generation, HTTP media access and audio mixing. Physical receiver playback still needs a separate test.
