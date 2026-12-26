@@ -2,6 +2,7 @@ import AVFoundation
 import AppKit
 
 final class Clip {
+  let remote: Bool
   let source: FrameSource
   let player: AVPlayer
   let item: AVPlayerItem
@@ -16,6 +17,7 @@ final class Clip {
   var seekVersion = 0
   var deadline = Date().addingTimeInterval(30)
   init(token: Int, url: URL, notify: @escaping (Obj) -> Void) {
+    remote = !url.isFileURL
     source = FrameSource(token)
     let asset = AVURLAsset(url: url)
     item = AVPlayerItem(asset: asset)
@@ -23,7 +25,11 @@ final class Clip {
     player = AVPlayer(playerItem: item)
     player.volume = 0
     player.actionAtItemEnd = .pause
-    player.automaticallyWaitsToMinimizeStalling = false
+    player.automaticallyWaitsToMinimizeStalling = remote
+    if remote {
+      item.preferredPeakBitRate = 4_500_000
+      item.preferredMaximumResolution = CGSize(width: 1280, height: 720)
+    }
     ended = NotificationCenter.default.addObserver(
       forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main
     ) { [weak self] _ in
@@ -37,6 +43,7 @@ final class Clip {
         }
       }
     }
+    if remote { return }
     Task { @MainActor [weak self] in
       guard let videos = try? await asset.loadTracks(withMediaType: .video), !videos.isEmpty else {
         if self?.retired == false { notify(["kind": "failed", "token": token]) }
@@ -102,6 +109,8 @@ final class Clip {
 final class Engine {
   let renderer: Renderer
   let notify: (Obj) -> Void
+  var pending = [(Int, URL)]()
+  var resolving = [Int: Process]()
   var clips = [Int: Clip]()
   var files = [Int: URL]()
   var layout = Layout()
@@ -127,7 +136,7 @@ final class Engine {
         continue
       }
       let pos = clip.player.currentTime().seconds
-      let duration = clip.item.duration.seconds
+      let duration = clip.remote ? 0 : clip.item.duration.seconds
       if !clip.seeking && pos.isFinite && duration.isFinite {
         items.append([Double(token), max(0, pos), duration])
       }
@@ -135,6 +144,9 @@ final class Engine {
     if !items.isEmpty { notify(["kind": "progress", "items": items]) }
   }
   func reset() {
+    for job in resolving.values where job.isRunning { job.terminate() }
+    pending.removeAll()
+    resolving.removeAll()
     for clip in clips.values { clip.retire() }
     clips.removeAll()
     renderer.configure(layout, [:])
@@ -192,10 +204,23 @@ final class Engine {
   func handle(_ action: String, _ b: Obj) {
     let token = b["token"] as? Int ?? -1
     switch action {
+    case "liveMode": generation += 1
+    case "feed":
+      guard token > 0, let raw = b["url"] as? String, let url = Self.streamURL(raw) else { return }
+      if b["resolve"] as? Bool == true {
+        pending.append((token, url))
+        drain()
+      } else {
+        clips[token] = Clip(token: token, url: url, notify: notify)
+      }
     case "mount":
       guard let id = b["file"] as? Int, let url = files[id], token > 0 else { return }
       clips[token] = Clip(token: token, url: url, notify: notify)
-    case "release": clips.removeValue(forKey: token)?.retire()
+    case "release":
+      pending.removeAll { $0.0 == token }
+      defer { drain() }
+      if let job = resolving.removeValue(forKey: token), job.isRunning { job.terminate() }
+      clips.removeValue(forKey: token)?.retire()
     case "seek":
       if let seconds = b["seconds"] as? Double, seconds.isFinite {
         clips[token]?.seek(max(0, seconds))
@@ -230,6 +255,87 @@ final class Engine {
     default: break
     }
   }
+  func drain() {
+    while resolving.count < 4 && !pending.isEmpty {
+      let (token, url) = pending.removeFirst()
+      notify(["kind": "resolving", "token": token])
+      resolve(token, url)
+    }
+  }
+  static func streamURL(_ s: String) -> URL? {
+    guard let url = URL(string: s), ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+      url.host?.isEmpty == false, url.user == nil, url.password == nil
+    else { return nil }
+    return url
+  }
+  // Extract a fresh HLS address on every reconnect. No shell, cookies or downloaded media.
+  func resolve(_ token: Int, _ url: URL) {
+    let failure: (String) -> Void = { [weak self] reason in
+      self?.notify(["kind": "feedError", "token": token, "message": reason])
+    }
+    guard ["twitch.tv", "kick.com", "www.youtube.com"].contains(url.host ?? ""),
+      url.scheme == "https"
+    else {
+      failure("Unsupported channel")
+      return
+    }
+    guard
+      let bin = ["/opt/homebrew/bin/yt-dlp", "/usr/local/bin/yt-dlp"].first(
+        where: FileManager.default.isExecutableFile(atPath:))
+    else {
+      failure("Install yt-dlp or paste an HLS link")
+      return
+    }
+    let job = Process()
+    let pipe = Pipe()
+    job.executableURL = URL(fileURLWithPath: bin)
+    job.environment = [
+      "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", "HOME": NSHomeDirectory(),
+    ]
+    job.arguments = [
+      "--ignore-config", "--no-plugin-dirs", "--no-playlist", "--playlist-end", "1",
+      "--no-warnings", "--socket-timeout", "10", "--retries", "1", "--simulate", "-f",
+      "b[protocol^=m3u8][vcodec^=avc][height<=720]/b[protocol^=m3u8][height<=720]/b[protocol^=m3u8]",
+      "--ignore-no-formats-error", "--print", "%(id)s %(url)s", "--", url.absoluteString,
+    ]
+    job.standardOutput = pipe
+    job.standardError = FileHandle.nullDevice
+    job.standardInput = FileHandle.nullDevice
+    do { try job.run() } catch {
+      failure("Could not start yt-dlp")
+      return
+    }
+    resolving[token] = job
+    DispatchQueue.main.asyncAfter(deadline: .now() + 32) { [weak self, weak job] in
+      guard let self, let job, self.resolving[token] === job else { return }
+      self.resolving[token] = nil
+      if job.isRunning { job.terminate() }
+      failure("Channel lookup timed out")
+      self.drain()
+    }
+    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+      let data = pipe.fileHandleForReading.readDataToEndOfFile()
+      job.waitUntilExit()
+      let fields = String(decoding: data, as: UTF8.self).split(whereSeparator: { $0.isWhitespace })
+      let result = fields.dropFirst().first.flatMap { Self.streamURL(String($0)) }
+      let videoID = String(fields.first ?? "")
+      DispatchQueue.main.async { [weak self] in
+        guard let self, self.resolving[token] === job else { return }
+        self.resolving[token] = nil
+        defer { self.drain() }
+        guard job.terminationStatus == 0, let result else {
+          self.notify([
+            "kind": "feedError", "token": token, "message": "Offline or no playable HLS",
+            "videoID": videoID,
+          ])
+          return
+        }
+        self.clips[token] = Clip(token: token, url: result, notify: self.notify)
+        self.notify(["kind": "mounted", "token": token])
+      }
+    }
+  }
+
   func syncInputs() {
     guard castingAudio else { return }
     let rings = clips.values.filter { $0.volume > 0 && $0.running }.map { $0.audio }

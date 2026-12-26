@@ -6,7 +6,7 @@
   <a href="https://github.com/choilive/mosaic/releases">Release notes</a>
 </p>
 
-Mosaic plays a folder of videos side by side. Pick a layout, from a pair of clips to a 4 × 2 video wall or a custom grid. Each tile plays at its own pace and takes the next video when it finishes.
+Mosaic plays live streams or a folder of videos side by side. Pick a layout, from a pair of clips to a 4 × 2 video wall or a custom grid. Each tile plays at its own pace and takes the next video when it finishes.
 
 **Try it with eight clips and a 2 × 2 grid.** Clips 1–4 start together. If clip 3 ends first, clip 5 takes its place. The other three keep playing. You can expand any tile, scrub through it, then return to the grid without losing your place.
 
@@ -20,6 +20,25 @@ Mosaic plays a folder of videos side by side. Pick a layout, from a pair of clip
 | Playback | AVFoundation with a Metal compositor | Browser video elements |
 
 The Mac build is signed locally and hasn't been notarized by Apple. If macOS blocks it, you can [build from source](#build-from-source).
+
+## Watch live channels
+
+Select **Streams**, paste one link per line and click **Start wall**. For example, you can mix these link formats in the same grid.
+
+```text
+https://www.twitch.tv/channelname
+https://kick.com/channelname
+https://www.youtube.com/watch?v=VIDEO_ID
+https://example.com/live/index.m3u8
+```
+
+Mosaic pins each channel to a tile. Reopen **Streams** to edit the list. Changing one line keeps the other tiles running. Hover for **Reconnect** or **Fullscreen**. **Stop streams** releases the players. Opening a folder switches back to the shared queue.
+
+**Mac.** Direct HLS works out of the box. To resolve channel pages, install [yt-dlp](https://github.com/yt-dlp/yt-dlp) with `brew install yt-dlp`. Mosaic checks the Homebrew bin directories and requests public HLS renditions, preferring up to 720p per tile. You can also try `youtube.com/@handle/live`. Use the specific video link if a handle fails. No browser cookies are imported.
+
+**Browser.** Direct HLS requires a server that allows cross-origin playback. The HTML includes [hls.js 1.6.13](https://github.com/video-dev/hls.js/tree/v1.6.13) under Apache 2.0. Twitch and YouTube embeds need a web origin. For local testing, put Mosaic.html alone in a new directory, run `python3 -m http.server 8000 --bind 127.0.0.1` there and open [localhost](http://localhost:8000/Mosaic.html).
+
+**Site players.** The browser uses each platform’s embedded player. The Mac also tries it when a channel link cannot be resolved and a player URL is available. These tiles have their own playback and sound controls. Some channels require sign-in, disallow embedding or go offline. Use direct HLS for native casting. Live audio stays on the Mac.
 
 ## Drive the wall
 

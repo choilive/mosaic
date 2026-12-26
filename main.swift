@@ -26,6 +26,16 @@ final class Application: NSObject, NSWindowDelegate, NSApplicationDelegate, WKUI
       withTitle: "Hide Mosaic", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
     sub.addItem(
       withTitle: "Quit Mosaic", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    let edit = NSMenuItem()
+    menu.addItem(edit)
+    let em = NSMenu(title: "Edit")
+    edit.submenu = em
+    for (name, selector, key) in [
+      ("Cut", "cut:", "x"), ("Copy", "copy:", "c"), ("Paste", "paste:", "v"),
+      ("Select All", "selectAll:", "a"),
+    ] {
+      em.addItem(withTitle: name, action: NSSelectorFromString(selector), keyEquivalent: key)
+    }
     let win = NSMenuItem()
     menu.addItem(win)
     let wm = NSMenu(title: "Window")
@@ -76,19 +86,31 @@ final class Application: NSObject, NSWindowDelegate, NSApplicationDelegate, WKUI
     window.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
     let url = Bundle.main.url(forResource: "Wall", withExtension: "html")!
-    web.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+    // Supply a stable app origin for embedded players without serving local files.
+    guard let html = try? String(contentsOf: url, encoding: .utf8) else { return }
+    web.loadHTMLString(html, baseURL: URL(string: "https://local.mosaic.videowall/"))
 
   }
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
   func applicationWillTerminate(_ n: Notification) {
     cast?.stop()
     browser?.stop()
+    engine.reset()
   }
   func webView(
     _ view: WKWebView, decidePolicyFor action: WKNavigationAction,
     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
   ) {
-    decisionHandler(action.request.url?.isFileURL == true ? .allow : .cancel)
+    guard let target = action.targetFrame, let url = action.request.url else {
+      decisionHandler(.cancel)
+      return
+    }
+    let local =
+      url.absoluteString == "about:blank" || url.absoluteString == "https://local.mosaic.videowall/"
+    let player =
+      !target.isMainFrame && url.scheme == "https"
+      && ["player.twitch.tv", "player.kick.com", "www.youtube.com"].contains(url.host ?? "")
+    decisionHandler(local || player ? .allow : .cancel)
   }
   func windowDidEnterFullScreen(_ notification: Notification) {
     event(["kind": "full", "active": true])
@@ -101,7 +123,11 @@ final class Application: NSObject, NSWindowDelegate, NSApplicationDelegate, WKUI
     cast = nil
     engine.stop()
     engine.reset()
-    view.reload()
+    if let url = Bundle.main.url(forResource: "Wall", withExtension: "html"),
+      let html = try? String(contentsOf: url, encoding: .utf8)
+    {
+      view.loadHTMLString(html, baseURL: URL(string: "https://local.mosaic.videowall/"))
+    }
   }
 
   func event(_ message: Obj) {

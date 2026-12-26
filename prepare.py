@@ -1,5 +1,6 @@
 from pathlib import Path
 s=Path('Mosaic.html').read_text()
+s=s[:s.index('<!-- HLS-BEGIN -->')]+s[s.index('<!-- HLS-END -->')+len('<!-- HLS-END -->'):]
 s=s.replace('<button id="help"', '''<button id="cast" title="Cast the video wall to a TV"><svg viewBox="0 0 24 24"><path d="M3 8V4h18v15h-7 M3 12a8 8 0 0 1 8 8 M3 16a4 4 0 0 1 4 4 M3 20h.1"/></svg><b id="castName">Cast</b></button>
 <button id="help"''')
 s=s.replace('<dialog id="settings">','''<dialog id="castDialog">
@@ -7,7 +8,7 @@ s=s.replace('<dialog id="settings">','''<dialog id="castDialog">
 <label>Chromecast<select id="devices"></select></label>
 <label>Output quality<select id="quality"><option value="720">720p · 5 Mbps</option><option selected value="1080">1080p · 10 Mbps</option><option value="2160">4K · 24 Mbps (experimental)</option></select></label>
 <p id="castStatus" role="status"></p>
-<p>Use the same Wi-Fi network and allow Local Network access. Keep Mosaic open and visible. The TV trails playback by several seconds.</p>
+<p>Stream audio stays on the Mac. Site players cannot be cast. Use the same Wi-Fi and allow Local Network access. Keep Mosaic open and visible. The TV trails playback by several seconds.</p>
 <button class="primary" id="startCast">Start casting</button><button hidden id="stopCast">Stop casting</button>
 </dialog>
 <dialog id="settings">''')
@@ -15,7 +16,7 @@ s=s.replace('</style>','''#castDialog select{display:block;width:100%;background
 #castDialog button:not(.icon){width:100%}#castStatus{color:var(--green)}
 </style>''')
 a=s.index('<p>Connect your computer');b=s.index('</details>',a)
-s=s[:a]+'''<p>Open a folder and choose <b>Cast</b>. Select your TV and start at 1080p. Use 720p for older receivers. Only the video wall and selected audio go to the TV. Expanding a tile changes the TV view too.</p>
+s=s[:a]+'''<p>Open a folder or streams and choose <b>Cast</b>. Select your TV and start at 1080p. Use 720p for older receivers. Live stream audio stays on the Mac. Folder audio can play on the TV. Expanding a tile changes the TV view too.</p>
 <p>Keep the Mac awake and Mosaic visible. Click <b>Cast → Stop casting</b> to return audio to the Mac.</p>
 ''' +s[b:]
 s=s.replace('</style>', '''html,body,#wall,.clean #wall,.tile:not(:empty),.clean .tile:not(:empty){background:transparent}

@@ -7,7 +7,8 @@ function nativeTile(file){
  el.className='surface';el.token=++tokenCounter;el.paused=true;
  el.duration=NaN;el.position=0;el.muted=true;el.volume=0.7;
  mounts.set(el.token,el);
- sendMac('mount',{token:el.token,file:file.id});
+ if(file.url)sendMac('feed',{token:el.token,url:file.url,resolve:!!file.provider});
+ else sendMac('mount',{token:el.token,file:file.id});
  el.play=()=>{el.paused=false;syncWall();return Promise.resolve()};
  el.pause=()=>{el.paused=true;syncWall()};
  Object.defineProperty(el,'currentTime',{get(){return el.position},set(seconds){
@@ -20,7 +21,7 @@ function syncWall(){
  if(queued)return;queued=true;
  queueMicrotask(()=>{
   queued=false;
-  sendMac('state',{tiles:slots.filter(s=>s.video).map(({video:v})=>({token:v.token,play:!v.paused,gain:v.muted?0:v.volume}))});
+  sendMac('state',{tiles:slots.filter(s=>s.video&&!s.video.embedded).map(({video:v})=>({token:v.token,play:!v.paused,gain:v.muted?0:v.volume}))});
   updateLayout()
  })
 }
@@ -79,6 +80,13 @@ function nativeEvent(event){
    v.ontimeupdate?.()
   }
   return;
+ case 'resolving':mounts.get(event.token)?.resolving?.();return;
+ case 'mounted':syncWall();return;
+ case 'feedError':{
+   const v=mounts.get(event.token), f=slots.find(s=>s.video===v)?.file;
+   if(f?.provider==='YouTube'&&/^[A-Za-z0-9_-]{11}$/.test(event.videoID||''))f.embed='https://www.youtube.com/embed/'+event.videoID+'?autoplay=1&mute=1&playsinline=1';
+   v?.feedError?.(event.message);return
+ }
  case 'ended':mounts.get(event.token)?.onended?.();return;
  case 'failed':mounts.get(event.token)?.onerror?.();return;
  case 'devices':{
@@ -101,11 +109,13 @@ function nativeEvent(event){
 }
 $('cast').onclick=()=>{
  $('castDialog').showModal();
+ if(feeds.length)toast('Live stream audio stays on the Mac.');
  if(!stream){$('castStatus').textContent='Looking for devices…';sendMac('discover')}
 };
 $('castDialog').onclose=()=>sendMac('endDiscovery');
 $('startCast').onclick=()=>{
- if(!slots.some(s=>s.file))return $('castStatus').textContent='Open a video folder first.';
+ if(slots.some(s=>s.video?.embedded))return $('castStatus').textContent='Site players cannot be cast. Use direct HLS links for those tiles.';
+ if(!slots.some(s=>s.file))return $('castStatus').textContent='Open a folder or stream first.';
  const device=$('devices').value;
  if(!device)return $('castStatus').textContent='Select a TV on your local network.';
  stream={id:crypto.randomUUID()};

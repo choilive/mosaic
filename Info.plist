@@ -5,8 +5,8 @@
 <key>CFBundleExecutable</key><string>Mosaic</string>
 <key>CFBundleIdentifier</key><string>local.mosaic.videowall</string>
 <key>CFBundleIconFile</key><string>Mosaic.icns</string>
-<key>CFBundleVersion</key><string>2</string>
-<key>CFBundleShortVersionString</key><string>1.0.0</string>
+<key>CFBundleVersion</key><string>3</string>
+<key>CFBundleShortVersionString</key><string>1.1.0</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>NSHighResolutionCapable</key><true/>

@@ -59,3 +59,10 @@ var stereo = [Float](repeating: 0, count: 4096)
 ring.mix(&stereo)
 precondition(stereo.allSatisfy { $0 == 0.25 } && pcm.allSatisfy { $0 == 0 })
 print("PASS stereo volume and local silence while casting")
+
+precondition(Engine.streamURL("file:///private/movie.m3u8") == nil)
+precondition(Engine.streamURL("javascript:alert(1)") == nil)
+precondition(Engine.streamURL("https://user:secret@video.example/list.m3u8") == nil)
+let playlistURL = "https://video.example/live.m3u8?signature=a%2Bb&expires=123"
+precondition(Engine.streamURL(playlistURL)?.absoluteString == playlistURL)
+print("PASS stream URL validation and signed query preservation")
